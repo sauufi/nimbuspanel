@@ -2,8 +2,11 @@
 # ============================================================
 # panel-write-env — write a site's .env file from stdin.
 #   echo "KEY=value" | sudo panel-write-env <domain>
-# The stdin content is written VERBATIM to /var/www/<domain>/shared/.env
-# (owned by the site user, mode 600) — no eval, no interpolation.
+# stdin is written to /var/www/<domain>/shared/.env (owned by the site
+# user, mode 600) — no eval, no interpolation. One normalization: values
+# containing spaces/special chars (< > | & ; parens) are wrapped in
+# double quotes so the file is BOTH dotenv-parseable (apps strip the
+# quotes) and shell-sourceable (`set -a; source .env` in a terminal).
 # ============================================================
 set -euo pipefail
 
@@ -19,7 +22,27 @@ SITE_USER="site-$(printf '%s' "$DOMAIN" | md5sum | cut -c1-8)"
 id -u "$SITE_USER" &>/dev/null || { echo "panel-write-env: site does not exist" >&2; exit 66; }
 
 mkdir -p "$SITE_ROOT/shared"
-cat > "$SITE_ROOT/shared/.env.new"
+# chars that make a value unsafe for `source`
+SPECIAL_RE='[[:space:]<>|&;()]'
+while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        key="${line%%=*}"; val="${line#*=}"
+        case "$val" in
+            \"*|\'*|*\"*)
+                printf '%s\n' "$line"   # already quoted / has embedded quotes — verbatim
+                ;;
+            *)
+                if [[ "$val" =~ $SPECIAL_RE ]]; then
+                    printf '%s="%s"\n' "$key" "$val"
+                else
+                    printf '%s\n' "$line"
+                fi
+                ;;
+        esac
+    else
+        printf '%s\n' "$line"
+    fi
+done > "$SITE_ROOT/shared/.env.new"
 chown "$SITE_USER:$SITE_USER" "$SITE_ROOT/shared/.env.new"
 chmod 0600 "$SITE_ROOT/shared/.env.new"
 mv -f "$SITE_ROOT/shared/.env.new" "$SITE_ROOT/shared/.env"

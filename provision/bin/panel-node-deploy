@@ -119,7 +119,7 @@ fi
 # Install them explicitly (lightningcss, swc, esbuild are the common offenders).
 npm install lightningcss-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu --no-save --no-audit --no-fund 2>/dev/null || true
 " || fail "npm install failed (check package.json / lockfile compatibility)"
-RUN ln -sfn ../shared/.env "$REL/.env"
+RUN ln -sfn "$SITE_ROOT/shared/.env" "$REL/.env"
 
 # Run build command if specified — MUST succeed or we abort immediately
 if [ -n "$BUILD" ]; then
