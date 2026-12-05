@@ -44,3 +44,18 @@ for ver in "${NODE_LIST[@]}"; do
     "$TARGET/bin/node" --version >/dev/null   # sanity check binary jalan
     info "Node $("$TARGET/bin/node" --version) installed at $TARGET"
 done
+
+# Expose the newest installed Node to interactive login shells (root SSH
+# sessions) so npm/npx just work. Deploys and systemd units keep their own
+# explicit PATH — this changes nothing for them.
+cat > /etc/profile.d/nodejs.sh <<'EOF'
+# NimbusPanel: expose the newest installed Node.js to interactive shells.
+# Deploy/systemd set their own PATH — this only affects login shells.
+NODE_NEWEST="$(ls -v /opt/node/ 2>/dev/null | tail -1)"
+[ -n "$NODE_NEWEST" ] && [ -d "/opt/node/$NODE_NEWEST/bin" ] && case ":$PATH:" in
+    *":/opt/node/$NODE_NEWEST/bin:"*) ;;
+    *) PATH="/opt/node/$NODE_NEWEST/bin:$PATH" ;;
+esac
+EOF
+chmod 0644 /etc/profile.d/nodejs.sh
+info "profile.d/nodejs.sh installed (npm/npx available in login shells)"
